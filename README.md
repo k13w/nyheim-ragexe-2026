@@ -12,14 +12,14 @@ esses ficam só na máquina.
 | Etapa | Estado |
 |---|---|
 | Abrir o exe 2026 | ✅ abre, lê os GRFs do `DATA.ini` e arquivos soltos de `data\` |
-| Erros de Lua na abertura | ✅ 2 corrigidos (capas, monster_size_effect); ⚠️ 1 aviso restante (dirigível) |
+| Erros de Lua na abertura | ✅ 3 corrigidos (capas, monster_size_effect, dirigível) |
 | Ligar no servidor de login local | ✅ com `data\clientinfo.xml` solto |
 | Login (`test01`/`test01`) | ✅ o servidor aceita a conta (pacote `0x0064`, senha em texto) |
 | Lista de servidores | ✅ mostra "Nyheim" |
 | Entrar no servidor de personagens | ❌ o cliente não conecta (investigando) |
 | Patches WARP | ⚠️ 27 de 47 aplicam, 20 falham (lista abaixo) |
 | 67 patches do `nyheim-patcher` | ❌ não portados (endereços fixos do 2025-07-16) |
-| Crash intermitente | ⚠️ às vezes fecha no `ntdll.dll` (offset `0x40ec3`/`0x50347`) logo depois do aviso do dirigível |
+| Crash intermitente | ✅ resolvido: era o arquivo do dirigível adaptado (veja "O crash"); 9 de 9 testes, até 120 s, sem crash |
 
 ## Como rodar o teste
 
@@ -46,7 +46,7 @@ cp ../ragexe/Ragexe_102126_1792401141_ship_native.exe ragexe2026.exe
 | `data\clientinfo.xml` | `client-fixes/data/clientinfo.xml` | o `data.grf` coreano traz um `clientinfo.xml` vazio (`<no_free_server>`) e o exe 2026 lê esse antes do nosso; solto em `data\` ele ganha |
 | `data\luafiles514\lua files\datainfo\spriterobename_f.lub` | `client-fixes/data/spriterobename_f.lua` (texto; renomeie para `.lub`) | o exe 2026 chama `ReqRobSprTopId()` e `IsSideLayer()`, que não existem no Lua de 2025 → erro "attempt to call a nil value" |
 | `System\monster_size_effect_new.lub` | gerado com `tools/luawrap` + `pro_mse.lua` | o `AddEffect` do exe 2026 pede 4 argumentos (número, número, booleano, decimal); o arquivo de 2025 passa 2 → "3rd argment is must boolean" e depois "ChampionMonster file Init" (fatal) |
-| `System\PrivateAirplane_true.lub` | **ainda o original** | o `InsertEndableMap` novo pede `(nome, tabela)`; o embrulho `pro_air.lua` existe mas o teste com ele crashou, então ficou o original e o aviso aparece (é só clicar OK) |
+| `System\PrivateAirplane_true.lub` | `client-fixes/System/PrivateAirplane_true.lua` (texto; renomeie para `.lub`) | desliga o dirigível particular: o arquivo de 2024 adaptado ao `InsertEndableMap(nome, tabela)` novo corrompe o estado Lua e o jogo fecha sozinho (veja "O crash") |
 
 Gerar o `monster_size_effect_new.lub` (embrulha o bytecode original num Lua de texto, sem mudar os dados):
 
@@ -70,10 +70,9 @@ go build -o server.exe ./cmd/server
 
 Abra `ragexe2026.exe` **sem argumentos**. Ordem das telas:
 
-1. Aviso `CPrivateAirplaneMgr: [InsertEndableMap] argument 1st is must string` → OK.
-2. Tela de classificação etária coreana ("Do you agree?") → 확인 (OK).
-3. Login: o tipo de conta só mostra "Integrated Account", mas funciona; ID `test01`, senha `test01`.
-4. Lista de servidores → "Nyheim" → 확인. **Aqui ele trava** (veja "Problema atual").
+1. Tela de classificação etária coreana ("Do you agree?") → 확인 (OK).
+2. Login: o tipo de conta só mostra "Integrated Account", mas funciona; ID `test01`, senha `test01`.
+3. Lista de servidores → "Nyheim" → 확인. **Aqui ele trava** (veja "Problema atual").
 
 `scripts/login.ps1` faz isso sozinho (clica e digita na tela; o jogo tem de estar na frente e ninguém pode usar
 o PC enquanto roda).
@@ -207,3 +206,63 @@ O DirectX não aparece em captura de janela: os prints só saem certos com o jog
 - [WARP0219](https://github.com/GodKnowsJhomz/WARP0219)
 - [WARP0716 (CrazyBebop)](https://github.com/CrazyBebop/WARP0716)
 - [2026-01-07 Ragexe Clientinfo + WARP (rAthena)](https://rathena.org/board/topic/149414-2026-01-07-ragexe-clientinfo-warp/)
+
+## O crash (heap corruption) e como foi achado
+
+**Sintoma:** o jogo fechava sozinho de 6 a 15 segundos depois de abrir, ou alguns minutos depois, com
+`STATUS_HEAP_CORRUPTION` (`0xC0000374`), access violation no `ntdll.dll` ou exceção C++ `0xE06D7363`. Acontecia
+mesmo sem mexer no jogo.
+
+**Causa:** o `PrivateAirplane_true.lub` de 2024 adaptado para o `InsertEndableMap(nome, tabela)` novo. O exe
+aceita a chamada, mas o estado Lua fica corrompido, e a corrupção aparece mais tarde em lugares aleatórios
+(dentro da VM Lua em `0x0067d9e4`/`0x00682a25`/`0x006821c0`, ou no `WinMain` em `0x00f68a7c`).
+
+**Correção:** `client-fixes/System/PrivateAirplane_true.lua`. Ele desliga o dirigível particular (recurso do
+Renewal): não registra mapas, só define `main()`. O exe exige `main()` devolvendo `(true, texto)`; com um arquivo
+vazio aparece `CPrivateAirplaneMgr: attempt to call a nil value`.
+
+**Testes** (`scripts/soak.ps1`, com `tools/dbg`):
+
+| Configuração | Resultado |
+|---|---|
+| dirigível adaptado + monster_size_effect adaptado | 1 crash em 3 |
+| dirigível adaptado + monster_size_effect vazio | 2 crashes em 3 |
+| **dirigível desligado** + monster_size_effect adaptado | **0 crashes em 9** (6 × 60 s, 3 × 120 s) |
+
+**Descartado:**
+- O TLS estático do exe 2026 é enorme (80.833 bytes, contra 8 no exe 2025), mas aumentar o `SizeOfZeroFill`
+  (`re tlszero`) não mudou nada.
+- Desligar `main_rune`/`main_runeset_reward` em `System\Rune\runesystem_f.lub` não mudou nada.
+
+**Page heap:** com o page heap do Windows ligado o exe ainda cai dentro da VM Lua de vez em quando, mesmo com o
+dirigível desligado. O page heap deixa o jogo bem mais lento e pega leituras fora do bloco que normalmente não
+fazem mal; fica anotado, sem efeito visto no uso normal. Ligar e desligar (PowerShell como admin):
+
+```powershell
+$k = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\ragexe2026.exe"
+New-Item $k -Force; New-ItemProperty $k GlobalFlag -PropertyType DWord -Value 0x02000000 -Force; New-ItemProperty $k PageHeapFlags -PropertyType DWord -Value 3 -Force
+Remove-Item $k -Recurse -Force   # desligar (não esqueça)
+```
+
+## Ferramentas novas
+
+- `tools/dbg`: depurador de 32 bits (compile com `GOARCH=386`). `-bp va,va` breakpoints, `-hits N`, `-peek va,va`
+  lê dwords a cada breakpoint, `-log arquivo`. Registra exceções com registradores e os endereços do exe na pilha,
+  e o texto de `OutputDebugString`.
+- `tools/re`: comandos novos `imports` (lê a tabela de imports à mão; o `debug/pe` do Go não lê a do exe 2026),
+  `tls` (diretório TLS) e `tlszero` (muda o `SizeOfZeroFill`).
+- `scripts/soak.ps1`: teste de estabilidade. Roda o jogo N segundos, fecha avisos e diz se caiu.
+- `scripts/game.ps1`: agora se recusa a clicar ou digitar se o jogo não estiver na frente.
+
+## Conexão com o servidor de personagens (em andamento)
+
+- O loader do CrazyBebop trocou o `Connect` do jogo por um thunk em `0x00e33430`: se o endereço é a estrutura do
+  map server (`0x018ebef0`), usa o modo 2; senão, o modo 0. Depois chama `0x00406d40`.
+- Em `0x00406d40`: cria o socket e liga o modo não bloqueante (`FIONBIO`). No modo 2 usa `inet_addr(0x18ebef0)` e
+  `htons([0x18ebf00])`. Nos outros, usa o endereço e a porta do `clientinfo.xml` (função `0x00407060`; se falhar,
+  127.0.0.1). O `connect` fica em `0x00406e85`.
+- O servidor de personagens escolhido na lista é copiado para `0x018ebf88` (`rep movsd` em `0x00e9a26e`), e o estado
+  de conexão (`0x00e928eb`) chama o connect com ele. Pela leitura do código, o loader ignora essa estrutura e
+  conecta de novo no endereço do login. Falta confirmar com breakpoints em `0x406d40` e `0x406e85`.
+- Imports ws2_32 (IAT): connect `011fe924`, inet_addr `011fe914`, getaddrinfo `011fe8ec`, gethostbyname `011fe918`,
+  socket `011fe8fc`, ioctlsocket `011fe928`, htons `011fe92c`, closesocket `011fe920`.
