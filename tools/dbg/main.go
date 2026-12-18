@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -62,12 +63,13 @@ type dbg struct {
 	proc     windows.Handle
 	threads  map[uint32]windows.Handle
 	mods     []module
-	bps      map[uint32]byte // va -> original byte
+	bps      map[uint32]byte   // va -> original byte
 	pending  map[uint32]uint32 // tid -> bp to put back after the single step
 	hits     map[uint32]int
 	maxHits  int
 	sawFirst bool
 	log      *os.File
+	frees    []memFree
 	start    time.Time
 }
 
@@ -206,10 +208,12 @@ func (d *dbg) args(esp uint32) {
 }
 
 func main() {
+	runtime.LockOSThread() // Windows gives the debug events only to the thread that started the process
 	bpList := flag.String("bp", "", "breakpoints: hex VAs, comma separated")
 	maxHits := flag.Int("hits", 20, "log at most this many hits per breakpoint")
 	logPath := flag.String("log", "", "also write the log to this file")
 	peekList := flag.String("peek", "", "dwords to print at each breakpoint hit: hex VAs, comma separated")
+	frees := flag.Bool("frees", false, "log memory releases; at the first access violation say who released that address, then end")
 	dir := flag.String("dir", "", "working directory (default: the exe's)")
 	flag.Parse()
 	if flag.NArg() < 1 {
@@ -246,9 +250,19 @@ func main() {
 			want = append(want, uint32(v))
 		}
 	}
+	memAPI := map[uint32]string{}
+	if *frees {
+		for _, n := range []string{"NtFreeVirtualMemory", "NtUnmapViewOfSection", "NtUnmapViewOfSectionEx"} {
+			if p := ntdll.NewProc(n); p.Find() == nil {
+				memAPI[uint32(p.Addr())] = n
+				want = append(want, uint32(p.Addr()))
+			}
+		}
+	}
 	var ev debugEvent
 	for {
-		if r, _, _ := pWaitForDebugEvent.Call(uintptr(unsafe.Pointer(&ev)), 0xffffffff); r == 0 {
+		if r, _, err := pWaitForDebugEvent.Call(uintptr(unsafe.Pointer(&ev)), 0xffffffff); r == 0 {
+			d.printf("WaitForDebugEvent failed: %v\n", err)
 			break
 		}
 		status := uint32(dbgContinue)
@@ -294,7 +308,9 @@ func main() {
 				ctx, h := d.context(ev.Tid)
 				if ctx != nil {
 					d.hits[addr]++
-					if d.hits[addr] <= d.maxHits {
+					if n := memAPI[addr]; n != "" {
+						d.onMem(n, reg(ctx, offEsp), ev.Tid)
+					} else if d.hits[addr] <= d.maxHits {
 						d.printf("BP %08x (%s) hit %d, tid %d\n", addr, d.where(addr), d.hits[addr], ev.Tid)
 						d.dumpRegs(ctx)
 						d.args(reg(ctx, offEsp))
@@ -317,14 +333,20 @@ func main() {
 			case first && code != statusAccessVio:
 				// other first-chance exceptions (C++ throws, guard pages): let the program handle them quietly
 			default:
-				ctx, _ := d.context(ev.Tid)
+				ctx, h := d.context(ev.Tid)
 				d.printf("EXCEPTION 0x%08x at %08x (%s), first-chance=%v, tid %d\n", code, addr, d.where(addr), first, ev.Tid)
 				if code == statusAccessVio {
 					d.printf("  access: %s %08x\n", map[uint32]string{0: "read", 1: "write", 8: "execute"}[le.Uint32(u[20:])], le.Uint32(u[24:]))
 				}
 				if ctx != nil {
 					d.dumpRegs(ctx)
+					d.tlsState(h)
+					d.code(reg(ctx, offEip))
 					d.stackScan(reg(ctx, offEsp), 2048)
+					if *frees && code == statusAccessVio {
+						d.faultInfo(le.Uint32(u[24:]))
+						windows.TerminateProcess(d.proc, 1)
+					}
 				}
 			}
 		}
@@ -333,3 +355,19 @@ func main() {
 }
 
 func hasKey(m map[uint32]byte, k uint32) bool { _, ok := m[k]; return ok }
+
+var pNtQueryInformationThread = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtQueryInformationThread")
+
+// tlsState prints the thread's TLS vector and first blocks, and both index variables of the 2026 exe: the one its
+// TLS directory names (01a43bc8) and the one its code reads (018f6a34).
+func (d *dbg) tlsState(h windows.Handle) {
+	var tbi [7]uint32 // THREAD_BASIC_INFORMATION; [1] is the TEB
+	if r, _, _ := pNtQueryInformationThread.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&tbi[0])), unsafe.Sizeof(tbi), 0); r != 0 {
+		return
+	}
+	v := d.u32(tbi[1] + 0x2c)
+	d.printf("  tls: teb=%08x vector=%08x blocks=%08x %08x %08x %08x; index loader=%x code=%x\n",
+		tbi[1], v, d.u32(v), d.u32(v+4), d.u32(v+8), d.u32(v+12), d.u32(0x1a43bc8), d.u32(0x18f6a34))
+}
+
+func (d *dbg) code(eip uint32) { d.printf("  code: % x\n", d.read(eip, 16)) }
