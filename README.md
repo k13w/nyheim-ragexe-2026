@@ -48,6 +48,7 @@ O `ragexe2026.exe` antigo (original com a porta trocada à mão) tem o crash: us
 
 | Arquivo no cliente | De onde vem | Por quê |
 |---|---|---|
+| `data\msgstringtable.csv` | `go run . <entrada.csv> <saída.csv>` em `tools/msgstring` | o exe 2026 procura as mensagens pelo nome e usa 93 que a tabela de 2025 não tem; sem elas aparece "NO MSG" (o balão do item é a `MSI_EA2_STR`) |
 | `data\clientinfo.xml` | `client-fixes/data/clientinfo.xml` | o `data.grf` coreano traz um `clientinfo.xml` vazio (`<no_free_server>`) e o exe 2026 lê esse antes do nosso; solto em `data\` ele ganha |
 | `data\luafiles514\lua files\datainfo\spriterobename_f.lub` | `client-fixes/data/spriterobename_f.lua` (texto; renomeie para `.lub`) | o exe 2026 chama `ReqRobSprTopId()` e `IsSideLayer()`, que não existem no Lua de 2025 → erro "attempt to call a nil value" |
 | `System\monster_size_effect_new.lub` | gerado com `tools/luawrap` + `pro_mse.lua` | o `AddEffect` do exe 2026 pede 4 argumentos (número, número, booleano, decimal); o arquivo de 2025 passa 2 → "3rd argment is must boolean" e depois "ChampionMonster file Init" (fatal) |
@@ -227,13 +228,15 @@ endpoints, do `AddPak` e da paleta vêm de outra pesquisa sobre o mesmo exe (doc
 |---|---|
 | SSOLogin | aberto pelo launcher (`-t:<senha> <usuário>`), o primeiro login sai pelo `0x0825` e pula a tela de login; digitado, continua no `0x0064`. Senha recusada volta à tela de login (o original fechava o jogo: `0x018f60e0`). Corrige o parser, que caía com menos de quatro campos (`0x00f66f52`) |
 | AirplaneOneArg | aceita o `PrivateAirplane_true.lub` de 2025, que o launcher distribui (`InsertEndableMap` com um argumento, `0x008106a0`) |
-| CustomFontName, AlwaysAscii, WesternText | letra e acentos como no nyheim: fonte Gulim com charset 0 (o original pede 0x81, coreano) e texto convertido em 1252, não 949 (`0x00693364`, `0x00eff344`, `0x00c9d9b3`) |
+| TextStyle, CustomFontName, AlwaysAscii | letra igual à do cliente de 2025. A função que escolhe fonte, altura e charset (`0x00695630`) vai pelo idioma do cliente, que aqui é 0 (coreano); com 1 ela usa Arial, altura +3 e charset 0, e os acentos saem certos (`0x00695637`). Gulim e ASCII como no nyheim (`0x00693364`, `0x00eff344`) |
 | Zoom | distância da câmera 720, com ou sem `/zoom` (original: 480 e 400; `0x008013a1`, `0x00f0352d`) |
+| MenuWidth | o menu de NPC cresce até a linha mais larga, que era medida com os códigos de cor `^RRGGBB` como se fossem texto; agora eles não contam (`0x009ff997`, `0x009ffe78`). O FixSelectMenuWidthExpansion do WARP só trata linhas que começam com `^RRGGBB[x]` |
 | SkipAgree | tira a tela etária coreana (`Do you agree?`): o estado 0 do login passa direto para o 3 (`0x00e90a5a`) |
 | UseOldLogin | o login moderno (`0x00e90dbd`) desvia para o antigo (`0x00e9209a`), com a porta do `clientinfo.xml` |
 | SelectedServerPort | o connect do loader passa a usar o endpoint recebido (personagens `0x018ebf88`, mapas `0x018ebef0`: `char ip[16]; int porta`), em vez da porta fixa 43121. Aceita nome DNS |
 | GRFsFromIni | o exe chamava `AddPak` uma vez só, com `data.grf`. Agora lê `[Data]` 9..0 do `DATA.INI`; a chave 0 ganha |
 | LooseFileHeap | corrige o crash (seção abaixo) |
+| StartupEsi | corrige o segundo crash da abertura (seção abaixo) |
 | IgnorePalErr | sem aviso de paleta ausente |
 | CustomLubs | troca o nome nas três funções que abrem Lua (`0x00669a10`, `0x00cd27d0`, `0x00cc9e80`) por uma tabela: os 9 arquivos de `SystemEN` do `nyheim-patcher` |
 | `-ignore-rsrc` | opcional: as caixas de erro viram `OutputDebugString`. São 108 lugares, então esconde erros reais |
@@ -259,6 +262,19 @@ endereço não é o começo de uma alocação e, na queda, diz quem liberou o en
 **Descartado:** o dirigível, o `monster_size_effect`, o tamanho do TLS e a falta dos GRFs. O `_tls_index` que o código lê
 (`0x018f6a34`) não é o que o diretório TLS manda preencher (`0x01a43bc8`); como o índice do exe é 0 nas medições, não faz
 diferença hoje.
+
+## O segundo crash da abertura (StartupEsi): resolvido
+
+**Causa:** numa verificação da abertura que falha, o exe mostrava um aviso e fechava. Neste exe um `jmp` (`0x00f68829`) pula o
+aviso, mas depois de `lea esi, [esi+0x138fc]`. O código seguinte ainda usa `esi` como início do bloco TLS e grava 79 KB além do
+fim dele, por cima do heap. Dependendo do que está lá, abre bem, cai em 3 s ou fica preso sem janela (e bloqueia a próxima abertura).
+
+**Correção:** o `jnz` em `0x00f6873f` vira `jmp` para o mesmo destino, e o trecho que estraga `esi` não roda.
+
+| Medição (2026-12-18, cópia da pasta do cliente, argumentos do launcher) | Antes | Depois |
+|---|---|---|
+| Aberturas sem depurador | 2 quedas em 12 | 0 em 24 |
+| Com page heap (`NtGlobalFlag` 0x02000000 no PEB) | para em `0x00f68a7c` | 48 s sem acesso inválido |
 
 ## Ferramentas novas
 

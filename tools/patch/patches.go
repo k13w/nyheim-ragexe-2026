@@ -42,19 +42,29 @@ var edits = []edit{
 	{"LooseFileHeap", 0x6cb031, "8d8601000000 50 ff15c0e91f01 83c404", "e8 >filebuf 9090909090909090909090"},
 	{"LooseFileHeap", 0x6ca7e9, "5ec3", "9090"},
 
+	// StartupEsi: the crash of the first seconds that LooseFileHeap left. A failed start-up check used to show a message and quit; in this exe
+	// a jmp (0xf68829) skips the message, but after "lea esi, [esi+0x138fc]", and the code that follows still takes esi for the start
+	// of the TLS block: it writes 79 KB past its end, over the heap. Now the check never enters that branch (jnz -> jmp, same target).
+	{"StartupEsi", 0xf6873f, "0f85fd000000", "e9 !00f68842 90"},
+
 	// AirplaneOneArg: InsertEndableMap(map) of the 2025 files, as the launcher ships them: an empty table of requirements
 	// (needLevel, needClearQuest, needHaveItem) is pushed when the script gives none.
 	{"AirplaneOneArg", 0x8106a0, "558bec6aff", "e9 >endable"},
+
+	// MenuWidth: the NPC menu grows to its widest line, which was measured with the ^RRGGBB color codes as text. Same idea as
+	// WARP FixSelectMenuWidthExpansion, which only takes lines that start with "^RRGGBB[x]"; here a code counts nowhere.
+	{"MenuWidth", 0x9ff997, "e8049d2400", "e8 >menuwidth"},
+	{"MenuWidth", 0x9ffe78, "e823982400", "e8 >menuwidth"},
 
 	// SkipAgree: login state 0 opens the Korean age rating box ("Do you agree?"); it now asks for state 3 (login) instead.
 	// mov eax, [ebp-0x624] (this); mov dword ptr [eax+0x10], 3; jmp to the end of the state function.
 	{"SkipAgree", 0xe90a5a, "6a14b9e8406201e89a14ddff6a008bf86a00", "8b85dcf9ffff c7401003000000 e9 !00e940cd"},
 
-	// CustomFontName: every CreateFontA asks for Gulim, as in nyheim-patcher, and for charset 0 as the 2025 exe does
-	// (this one asks for 0x81, Korean; without Gulim installed the charset alone picks the font). AlwaysAscii: accents do not switch the charset.
+	// TextStyle: the function that picks font, height and charset of a text goes by the client language, 0 (Korean) here;
+	// with 1, as in the 2025 client, it picks Arial, height + 3 and charset 0, and the text is converted with 1252.
+	// CustomFontName: every CreateFontA asks for Gulim. AlwaysAscii: accents do not switch the charset. Both as in nyheim-patcher.
+	{"TextStyle", 0x695637, "8a1da8088a01", "b301 90909090"},
 	{"CustomFontName", 0x693364, "ff1528e11f01", "e8 >gulim 90"},
-	// WesternText: drawn text of charset 0x81 is converted with code page 1252, not 949, which turned accents into "?".
-	{"WesternText", 0xc9d9b3, "b8b5030000", "b8e4040000"},
 	{"AlwaysAscii", 0xeff344, "7c0b", "9090"},
 
 	// Zoom: camera distance 720 (the exe has 480 with /zoom on, 400 off), in the two places that pick it, on and off.
@@ -121,8 +131,24 @@ func buildCode(base uint32) (*code, error) {
 	c.x("6aff e9 !008106a5")
 	c.align()
 
+	c.label("menuwidth") // thiscall (text, len, font, height, bold, italic): copies the text without codes and measures that
+	c.x("55 8bec 81ec00040000 56 57 51 8b7508 8dbd00fcffff 85f6 74 ~mw_end")
+	c.label("mw_next")
+	c.x("8d45ff 3bf8 73 ~mw_end 8a06 84c0 74 ~mw_end 3c5e 75 ~mw_copy b901000000")
+	c.label("mw_hex") // six hex digits after the ^
+	c.x("8a040e 2c30 3c0a 72 ~mw_ok 0c20 2c31 3c06 73 ~mw_caret")
+	c.label("mw_ok")
+	c.x("41 83f906 76 ~mw_hex 83c607 eb ~mw_next")
+	c.label("mw_caret")
+	c.x("b05e")
+	c.label("mw_copy")
+	c.x("8807 46 47 eb ~mw_next")
+	c.label("mw_end")
+	c.x("c60700 8b0c24 ff751c ff7518 ff7514 ff7510 ff750c 8d8500fcffff 50 e8 !00c496a0 59 5f 5e c9 c21800")
+	c.align()
+
 	c.label("gulim") // CreateFontA(14 arguments, the last is the name)
-	c.x("c7442438 @012742a0 c744242400000000 ff25 @011fe128")
+	c.x("c7442438 @012742a0 ff25 @011fe128")
 	c.align()
 
 	c.label("ssomark")
