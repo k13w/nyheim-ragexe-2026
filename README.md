@@ -237,10 +237,12 @@ endpoints, do `AddPak` e da paleta vêm de outra pesquisa sobre o mesmo exe (doc
 | GRFsFromIni | o exe chamava `AddPak` uma vez só, com `data.grf`. Agora lê `[Data]` 9..0 do `DATA.INI`; a chave 0 ganha |
 | LooseFileHeap | corrige o crash (seção abaixo) |
 | StorageLoaded | o armazém ficava em `NOW LOADING`: o fim da lista (`0x0b0b`) desliga o aviso, mas a janela do armazém comum só nasce com a contagem (`0x00f2`), que chega depois. Agora a contagem também desliga (`0x00572c44`) |
+| SkillBar | a barra de habilidades não aparecia ao entrar: o exe só a abria se já estivesse aberta. Agora abre sempre (`0x00c62358`) e, quando as opções da conta carregam, volta à posição salva (`0x0073beaa`). Mesmo do `FixSkillbarReset` do `nyheim-patcher`; as mensagens `0x24c`/`0x24d` da janela são `0x24d`/`0x24e` aqui |
 | LooseFileWrite | o `CFile::Open` (`0x006caec0`) abria tudo só para leitura, então nada do que o jogo salva por ele era gravado: a resolução do `SaveData\OptionInfo.lua` sumia a cada fechamento. Com o modo 0x1001 agora cria o arquivo, como no cliente de 2025 (`0x006caf57`) |
 | StartupEsi | corrige o segundo crash da abertura (seção abaixo) |
 | IgnorePalErr | sem aviso de paleta ausente |
 | CustomLubs | troca o nome nas três funções que abrem Lua (`0x00669a10`, `0x00cd27d0`, `0x00cc9e80`) por uma tabela: os 9 arquivos de `SystemEN` do `nyheim-patcher` |
+| `-icon arquivo.ico` | opcional: troca o ícone do programa. O exe 2026 só traz o genérico do Windows; os recursos são regravados numa seção nova, `.nyhres` |
 | `-ignore-rsrc` | opcional: as caixas de erro viram `OutputDebugString`. São 108 lugares, então esconde erros reais |
 
 ## O crash (heap corruption): resolvido
