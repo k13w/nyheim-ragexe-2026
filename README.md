@@ -11,15 +11,17 @@ esses ficam só na máquina.
 
 | Etapa | Estado |
 |---|---|
-| Abrir o exe 2026 | ✅ abre, lê os GRFs do `DATA.ini` e arquivos soltos de `data\` |
+| Abrir o exe 2026 | ✅ abre e lê arquivos soltos de `data\`. O original só carrega o `data.grf`; com `tools/patch` ele lê o `DATA.ini` |
 | Erros de Lua na abertura | ✅ 3 corrigidos (capas, monster_size_effect, dirigível) |
 | Ligar no servidor de login local | ✅ com `data\clientinfo.xml` solto |
-| Login (`test01`/`test01`) | ✅ o servidor aceita a conta (pacote `0x0064`, senha em texto) |
+| Login | ✅ o servidor aceita a conta (pacote `0x0064`, senha em texto) |
 | Lista de servidores | ✅ mostra "Nyheim" |
-| Entrar no servidor de personagens | ❌ não conecta. Achado: o loader usa a porta fixa 43121 (corrigida no exe de teste); depois disso, outra checagem falha antes do connect (veja "Conexão com o servidor de personagens") |
+| Entrar no servidor de personagens | ✅ testado no jogo: conecta na 6121, mostra a seleção e cria personagem |
+| Entrar no mapa | ✅ testado no jogo: entra em `new_1-1` com NPC, status, itens iniciais e chat |
+| Pacotes do mapa (andar, NPC, loja, skill, armazém...) | ⚠️ sem conferência sistemática; o servidor fala PACKETVER 20211103 |
 | Patches WARP | ⚠️ 27 de 47 aplicam, 20 falham (lista abaixo) |
-| 67 patches do `nyheim-patcher` | ❌ não portados (endereços fixos do 2025-07-16) |
-| Crash intermitente | ❌ o jogo cai sozinho em cerca de metade das aberturas, nos primeiros segundos (veja "O crash") |
+| 67 patches do `nyheim-patcher` | ⚠️ portados: GRFsFromIni, IgnorePalErr e os 9 caminhos de Lua em `SystemEN`. Faltam os outros |
+| Crash intermitente | ✅ causa achada e corrigida em `tools/patch` (veja "O crash") |
 
 ## Como rodar o teste
 
@@ -33,8 +35,11 @@ cd teste-2026
 # arquivos que o cliente escreve ou que vamos trocar: quebrar o link antes de mexer
 for f in DATA.ini RagnarokKR.ini Patch.inf patcher.toml; do cp "$f" "$f.tmp" && rm "$f" && mv "$f.tmp" "$f"; done
 rm -f launcher.exe                       # o launcher atualizaria a pasta
-cp ../ragexe/Ragexe_102126_1792401141_ship_native.exe ragexe2026.exe
+cd ../nyheim-ragexe-2026/tools/patch
+go run . ../../../ragexe/Ragexe_102126_1792401141_ship_native.exe ../../../teste-2026/nyheim2026.exe
 ```
+
+O `ragexe2026.exe` antigo (original com a porta trocada à mão) tem o crash: use o `nyheim2026.exe`.
 
 **Atenção:** antes de trocar qualquer arquivo em `System\` ou `data\` da pasta de teste, apague o arquivo
 (`rm`) e crie de novo. Escrever por cima de um hardlink altera o cliente original também.
@@ -46,7 +51,7 @@ cp ../ragexe/Ragexe_102126_1792401141_ship_native.exe ragexe2026.exe
 | `data\clientinfo.xml` | `client-fixes/data/clientinfo.xml` | o `data.grf` coreano traz um `clientinfo.xml` vazio (`<no_free_server>`) e o exe 2026 lê esse antes do nosso; solto em `data\` ele ganha |
 | `data\luafiles514\lua files\datainfo\spriterobename_f.lub` | `client-fixes/data/spriterobename_f.lua` (texto; renomeie para `.lub`) | o exe 2026 chama `ReqRobSprTopId()` e `IsSideLayer()`, que não existem no Lua de 2025 → erro "attempt to call a nil value" |
 | `System\monster_size_effect_new.lub` | gerado com `tools/luawrap` + `pro_mse.lua` | o `AddEffect` do exe 2026 pede 4 argumentos (número, número, booleano, decimal); o arquivo de 2025 passa 2 → "3rd argment is must boolean" e depois "ChampionMonster file Init" (fatal) |
-| `System\PrivateAirplane_true.lub` | `client-fixes/System/PrivateAirplane_true.lua` (texto; renomeie para `.lub`) | desliga o dirigível particular: o arquivo de 2024 adaptado ao `InsertEndableMap(nome, tabela)` novo corrompe o estado Lua e o jogo fecha sozinho (veja "O crash") |
+| `System\PrivateAirplane_true.lub` | `client-fixes/System/PrivateAirplane_true.lua` (texto; renomeie para `.lub`) | desliga o dirigível particular: o arquivo de 2024 adaptado ao `InsertEndableMap(nome, tabela)` novo mostrava aviso de erro. (A queda atribuída a ele era outra: veja "O crash")  |
 
 Gerar o `monster_size_effect_new.lub` (embrulha o bytecode original num Lua de texto, sem mudar os dados):
 
@@ -58,23 +63,26 @@ rm <teste>/System/monster_size_effect_new.lub && cp out_mse.lub <teste>/System/m
 
 ### 3. Servidor local
 
-Do `nyheim-server` (branch `dev`), sem banco (contas em memória; `test01`/`test01` é GM):
+Do `nyheim-server` (branch `dev`), sem banco (contas em memória, somem ao fechar):
 
 ```bash
 go build -o server.exe ./cmd/server
-./server.exe -rathena ./data -log-web "" -web-addr ""
+./server.exe -rathena ./data -log-web ""
 # login 127.0.0.1:6900, char 127.0.0.1:6121, map 127.0.0.1:5121
 ```
 
 ### 4. Abrir e logar
 
-Abra `ragexe2026.exe` **sem argumentos**. Ordem das telas:
+Abra `nyheim2026.exe` **sem argumentos**. Ordem das telas:
 
 1. Tela de classificação etária coreana ("Do you agree?") → 확인 (OK).
-2. Login: o tipo de conta só mostra "Integrated Account", mas funciona; ID `test01`, senha `test01`.
-3. Lista de servidores → "Nyheim" → 확인. **Aqui ele falha** (veja "Conexão com o servidor de personagens"). Use o botão com o mouse: Enter fecha o jogo.
+2. Login: o tipo de conta só mostra "Integrated Account", mas funciona. O cliente pede
+   pelo menos 6 caracteres, então `test`/`test` não entra: crie a conta com ID `teste01_M` (ou `_F`) e senha `teste01`; depois
+   o ID é só `teste01`.
+3. Lista de servidores → "Nyheim" → OK. Use o botão com o mouse: Enter fecha o jogo.
+4. Seleção de personagem → criar → Game Start → mapa.
 
-`scripts/login.ps1` faz isso sozinho (clica e digita na tela; o jogo tem de estar na frente e ninguém pode usar
+`scripts/login.ps1` está desatualizado (espera o aviso do dirigível e usa coordenadas da janela maximizada). Ele fazia isso sozinho (clica e digita na tela; o jogo tem de estar na frente e ninguém pode usar
 o PC enquanto roda).
 
 ## O que se descobriu no exe 2026
@@ -125,7 +133,7 @@ Endereços são do `Ragexe_102126_1792401141_ship_native.exe` (BuildDate 2026101
   `0x00e9a26e`), igual ao 2025 (`0x15f8320`). O IP vira texto com um `sprintf` de formato ofuscado
   (`call [0x11fe760]`).
 
-## Problema atual: não entra no servidor de personagens
+## Histórico: por que não entrava no servidor de personagens (resolvido)
 
 - Com os 128 bytes de texto da lista (`0x0AC4`) zerados: ao escolher "Nyheim" → **"Failed to Connect to Server"**.
 - Com `127.0.0.1` nesses 128 bytes (teste local): ficava em **"Please wait..."**, porque o loader conectava na porta fixa
@@ -205,46 +213,47 @@ O DirectX não aparece em captura de janela: os prints só saem certos com o jog
 - [WARP0716 (CrazyBebop)](https://github.com/CrazyBebop/WARP0716)
 - [2026-01-07 Ragexe Clientinfo + WARP (rAthena)](https://rathena.org/board/topic/149414-2026-01-07-ragexe-clientinfo-warp/)
 
-## O crash (heap corruption): ainda sem solução
+## O patcher (`tools/patch`)
 
-**Sintoma:** o jogo fecha sozinho, quase sempre de 4 a 15 segundos depois de abrir, com
-`STATUS_HEAP_CORRUPTION` (`0xC0000374`), access violation no `ntdll.dll` (offsets `0x40ec3`, `0x50347`, `0x500ba`,
-`0x5037a`) ou exceção C++ `0xE06D7363`. Acontece sem mexer no jogo, com e sem depurador.
-
-**Frequência medida sem depurador (2026-12-18):** 3 crashes em 6 aberturas (aos 4, 6 e 8 s). Preso a um único núcleo
-da CPU (`start /affinity 1`): 2 em 6, então não parece corrida entre threads.
-
-**Onde cai** (muda a cada vez; sinal de que algo estragou o heap antes):
-- VM Lua: `0x0067d9e4`/`0x0067d9f0` (busca em tabela), `0x00682a25`, `0x006821c0`, `0x0067d940`;
-- `WinMain`: `0x00f68a7c`, lendo `[esi+0x13010]`, onde `esi` é o bloco TLS do exe;
-- driver de vídeo da NVIDIA (`nvd3dum.dll+0x156f833`) e `bcryptprimitives.dll` na pilha.
-
-**Já testado, sem resolver:**
-
-| Teste | Resultado |
-|---|---|
-| Dirigível desligado (`client-fixes/System/PrivateAirplane_true.lua`) | uma série deu 9 de 9 sem crash, mas a seguinte caiu 3 em 6: **não é a causa** (o arquivo continua útil: tira o aviso de erro) |
-| `monster_size_effect` vazio, só com `main()` | continua caindo |
-| Desligar `main_rune`/`main_runeset_reward` (`System\Rune\runesystem_f.lub`) | continua caindo (e dá erro "CRuneSystemMgr file Init") |
-| TLS: o exe 2026 tem 80.833 bytes de TLS estático (o 2025 tem 8); aumentar o `SizeOfZeroFill` em 64 KB (`re tlszero`) | continua caindo |
-| Um único núcleo da CPU | continua caindo |
-
-**Page heap** (deixa o jogo bem mais lento, mas pega a escrita ou leitura errada no ato). PowerShell como admin:
-
-```powershell
-$k = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\ragexe2026.exe"
-New-Item $k -Force; New-ItemProperty $k GlobalFlag -PropertyType DWord -Value 0x02000000 -Force; New-ItemProperty $k PageHeapFlags -PropertyType DWord -Value 3 -Force
-Remove-Item $k -Recurse -Force   # desligar (não esqueça)
+```bash
+cd tools/patch && go test . && go run . [-force] [-ignore-rsrc] <original.exe> <saida.exe>
 ```
 
-Com ele, a falha aparece em pontos diferentes a cada vez (Lua, `WinMain`, driver da NVIDIA); ainda não deu para achar
-quem estraga o heap.
+Só aceita o exe original (SHA-256 `66b3c5eb…`), confere os bytes antes de cada troca e põe o código novo numa seção
+`.nyh` (leitura e execução). Os endereços do login antigo, dos
+endpoints, do `AddPak` e da paleta vêm de outra pesquisa sobre o mesmo exe (documento não publicado).
 
-**Ideias para continuar:**
-1. Testar o exe sem nenhum arquivo solto nosso, com os GRFs coreanos completos, para saber se o crash é do exe do
-   CrazyBebop (loader embutido) ou da mistura com os dados de 2025.
-2. Testar com outra placa de vídeo, ou com o modo de software do Direct3D, para tirar o driver da conta.
-3. Page heap com `PageHeapFlags=0x23` (proteção antes do bloco) e breakpoints de hardware no endereço corrompido.
+| Patch | O que faz |
+|---|---|
+| UseOldLogin | o login moderno (`0x00e90dbd`) desvia para o antigo (`0x00e9209a`), com a porta do `clientinfo.xml` |
+| SelectedServerPort | o connect do loader passa a usar o endpoint recebido (personagens `0x018ebf88`, mapas `0x018ebef0`: `char ip[16]; int porta`), em vez da porta fixa 43121. Aceita nome DNS |
+| GRFsFromIni | o exe chamava `AddPak` uma vez só, com `data.grf`. Agora lê `[Data]` 9..0 do `DATA.INI`; a chave 0 ganha |
+| LooseFileHeap | corrige o crash (seção abaixo) |
+| IgnorePalErr | sem aviso de paleta ausente |
+| CustomLubs | troca o nome nas três funções que abrem Lua (`0x00669a10`, `0x00cd27d0`, `0x00cc9e80`) por uma tabela: os 9 arquivos de `SystemEN` do `nyheim-patcher` |
+| `-ignore-rsrc` | opcional: as caixas de erro viram `OutputDebugString`. São 108 lugares, então esconde erros reais |
+
+## O crash (heap corruption): resolvido
+
+**Causa:** o loader embutido no exe mistura dois alocadores ao ler arquivos soltos de `data\`. `CFile::Open`
+(`0x006cb038`) guarda o arquivo num bloco de `malloc`; `CFile::Close` (`0x006ca7d0` → `0x00cba380`) devolve com
+`VirtualFree(MEM_RELEASE)`. Quase sempre o Windows recusa. Quando o bloco cai no começo de um segmento do heap, o
+segmento inteiro é liberado em uso, e o jogo cai logo depois em qualquer lugar (Lua, TLS, driver de vídeo, áudio).
+
+**Correção (LooseFileHeap):** `Open` usa `VirtualAlloc`, como o caminho dos GRFs, e `Close` também libera o buffer quando
+fecha o arquivo (antes saía sem liberar).
+
+| Medição (2026-12-18) | Antes | Depois |
+|---|---|---|
+| Sem depurador (`scripts/runs.ps1`, 13-14 s) | 2 quedas em 4 (e 1 em 4 no `ragexe2026.exe`) | 0 em 4 |
+| Com `tools/dbg` | 4 quedas em 5 | 0 em 5 |
+
+**Como foi achado:** `dbg -frees` registra cada `NtFreeVirtualMemory`/`NtUnmapViewOfSection`, avisa (`WILD RELEASE`) quando o
+endereço não é o começo de uma alocação e, na queda, diz quem liberou o endereço que falhou.
+
+**Descartado:** o dirigível, o `monster_size_effect`, o tamanho do TLS e a falta dos GRFs. O `_tls_index` que o código lê
+(`0x018f6a34`) não é o que o diretório TLS manda preencher (`0x01a43bc8`); como o índice do exe é 0 nas medições, não faz
+diferença hoje.
 
 ## Ferramentas novas
 
@@ -253,10 +262,14 @@ quem estraga o heap.
   e o texto de `OutputDebugString`. Os breakpoints são re-armados depois de cada acerto (passo único com trap flag).
 - `tools/re`: comandos novos `imports` (lê a tabela de imports à mão; o `debug/pe` do Go não lê a do exe 2026),
   `tls` (diretório TLS) e `tlszero` (muda o `SizeOfZeroFill`).
+- `scripts/runs.ps1`: abre o cliente N vezes sem depurador (ele só aceita uma instância) e conta as quedas.
 - `scripts/soak.ps1`: teste de estabilidade. Roda o jogo N segundos, fecha avisos e diz se caiu.
 - `scripts/game.ps1`: agora se recusa a clicar ou digitar se o jogo não estiver na frente.
 
-## Conexão com o servidor de personagens (em andamento)
+## Conexão com o servidor de personagens (histórico)
+
+O `tools/patch` (SelectedServerPort) substitui a troca manual de bytes descrita aqui. Testado no jogo em 2026-12-18: conecta na 6121 e
+depois no mapa, na 5121.
 
 ### A porta fixa 43121 (achada e corrigida no exe de teste)
 

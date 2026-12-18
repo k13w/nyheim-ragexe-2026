@@ -1,6 +1,6 @@
 # Stability test: runs the client under tools\dbg for N seconds, closes (and prints) any message box, then reports
 # whether it is still alive or how it died. Build the debugger first: cd tools\dbg; $env:GOARCH="386"; go build -o dbg.exe .
-param([string]$Log, [int]$Seconds = 60, [string]$Bp = "", [string]$Exe = "C:\Users\kiel\Documents\ragnarok\teste-2026\ragexe2026.exe")
+param([string]$Log, [int]$Seconds = 60, [string]$Bp = "", [string]$Exe = "C:\Users\kiel\Documents\ragnarok\teste-2026\nyheim2026.exe")
 $Root = Split-Path $PSScriptRoot -Parent
 $a = @("-log", $Log)
 if ($Bp) { $a += @("-bp", $Bp) }

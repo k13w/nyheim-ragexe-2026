@@ -3,7 +3,7 @@
 # server list OK at 592,616. The game window must stay in front: the clicks and keys go to the screen.
 param(
 	[string]$Client = "C:\Users\kiel\Documents\ragnarok\teste-2026",
-	[string]$Exe = "ragexe2026.exe",
+	[string]$Exe = "nyheim2026.exe",
 	[string]$Password = "test01"
 )
 $s = Join-Path $PSScriptRoot "wins.ps1"
