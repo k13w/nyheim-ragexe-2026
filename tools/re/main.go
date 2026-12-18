@@ -212,6 +212,13 @@ func main() {
 				}
 			}
 		}
+	case "tlszero":
+		v, _ := strconv.ParseUint(os.Args[3], 0, 32)
+		tlsZeroFill(os.Args[2], m, uint32(v))
+	case "tls":
+		tlsInfo(os.Args[2], m)
+	case "imports":
+		m.imports(hx(os.Args[3]))
 	case "sr":
 		m.strRange(hx(os.Args[3]), hx(os.Args[4]))
 	case "s":

@@ -16,6 +16,7 @@ public class G {
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
@@ -36,6 +37,7 @@ if ($Action -eq "dialog") { $best = ($wins | Sort-Object { $r = New-Object G+REC
 [G]::SetForegroundWindow($best) | Out-Null
 Start-Sleep -Milliseconds 400
 $r = New-Object G+RECT; [G]::GetWindowRect($best, [ref]$r) | Out-Null
+if ([G]::GetForegroundWindow() -ne $best) { "game is not in front: nothing sent"; exit 2 }
 function Press([byte]$vk) { $sc = [byte][G]::MapVirtualKey($vk, 0); [G]::keybd_event($vk, $sc, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [G]::keybd_event($vk, $sc, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60 }
 switch ($Action) {
 	"click" {
