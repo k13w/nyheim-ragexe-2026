@@ -1,0 +1,4 @@
+32c32
+< if (Exe.BuildDate !== 20250716)
+---
+> if (Exe.BuildDate !== 20250716 && Exe.BuildDate !== 20261019) // teste: 2026-10-19 liberado

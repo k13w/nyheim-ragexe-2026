@@ -1,0 +1,7 @@
+*.exe
+*.exe~
+*.grf
+*.lub
+!client-fixes/**/*.lub
+*.png
+*.dat

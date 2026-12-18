@@ -1,0 +1,22 @@
+-I- Tool Info : 'All Scripts' loaded successfully
+-E- Patch Error : 'RestoreSongsEffect' : Error: Borrow code not found
+-E- Patch Error : 'EnableWho' : Error: LANGTYPE - 'america' not found in parts
+-E- Patch Error : 'MediumCamAngle' : Error: Function CALL missing
+-E- Patch Error : 'UseSSOLogin' : Error: LANGTYPE - 'america' not found in parts
+-E- Patch Error : 'CallKoreaClientInfo' : Error: Message string not found
+-E- Patch Error : 'DataFolderFirst' : Error: New DataFolderFirst pattern not found (2025+)
+-E- Patch Error : 'PlainTextDesc' : Error: LANGTYPE - 'america' not found in parts
+-E- Patch Error : 'LoadKrExtSettings' : Error: LANGTYPE - 'america' not found in parts
+-E- Patch Error : 'GRFsFromIni' : Error: DGRF - 'data.grf' not found
+-E- Patch Error : 'EnableSysMenu' : TypeError: Type error
+-E- Patch Error : 'CustomWinTitle' : Error: 'Ragnarok' not found
+-E- Patch Error : 'No1and1Arg' : Error: '1rag1' not found
+-E- Patch Error : 'RestoreIcon' : Error: Unable to find icongrp subdirs (langs)
+-E- Patch Error : 'NoNagle' : Error: 'ws2_32.dll' not found
+-E- Patch Error : 'SkipServiceSelect' : Error: Could not find 'passwordencrypt' or 'extendedslot' string
+-E- Patch Error : 'OpenToServiceSelect' : Error: Switch table missing
+-E- Patch Error : 'NoHelpMsg' : Error: LANGTYPE - 'america' not found in parts
+-E- Patch Error : 'RestoreChatFocus' : Error: WINMGR - 'NUMACCOUNT' not found
+-E- Patch Error : 'FixSkillbarReset' : Error: 2.9 - Resolve GetWindow callsite -> Reference pattern missing
+-E- Patch Error : 'IgnorePalErr' : Error: CPaletteRes string not found
+-I- Tool Info : Patches have been written to Target Exe
