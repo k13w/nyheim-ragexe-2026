@@ -236,6 +236,7 @@ endpoints, do `AddPak` e da paleta vêm de outra pesquisa sobre o mesmo exe (doc
 | SelectedServerPort | o connect do loader passa a usar o endpoint recebido (personagens `0x018ebf88`, mapas `0x018ebef0`: `char ip[16]; int porta`), em vez da porta fixa 43121. Aceita nome DNS |
 | GRFsFromIni | o exe chamava `AddPak` uma vez só, com `data.grf`. Agora lê `[Data]` 9..0 do `DATA.INI`; a chave 0 ganha |
 | LooseFileHeap | corrige o crash (seção abaixo) |
+| StorageLoaded | o armazém ficava em `NOW LOADING`: o fim da lista (`0x0b0b`) desliga o aviso, mas a janela do armazém comum só nasce com a contagem (`0x00f2`), que chega depois. Agora a contagem também desliga (`0x00572c44`) |
 | LooseFileWrite | o `CFile::Open` (`0x006caec0`) abria tudo só para leitura, então nada do que o jogo salva por ele era gravado: a resolução do `SaveData\OptionInfo.lua` sumia a cada fechamento. Com o modo 0x1001 agora cria o arquivo, como no cliente de 2025 (`0x006caf57`) |
 | StartupEsi | corrige o segundo crash da abertura (seção abaixo) |
 | IgnorePalErr | sem aviso de paleta ausente |

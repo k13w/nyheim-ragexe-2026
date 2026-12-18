@@ -42,6 +42,10 @@ var edits = []edit{
 	{"LooseFileHeap", 0x6cb031, "8d8601000000 50 ff15c0e91f01 83c404", "e8 >filebuf 9090909090909090909090"},
 	{"LooseFileHeap", 0x6ca7e9, "5ec3", "9090"},
 
+	// StorageLoaded: the storage window shows "NOW LOADING" until the list end (0x0b0b) marks it loaded, but for the Kafra storage (type 2)
+	// the window is only created by the count (0x00f2), which servers send after the end. The count now marks it too, if still loading.
+	{"StorageLoaded", 0x572c44, "8bbd80c5ffff", "e8 >storageloaded 90"},
+
 	// LooseFileWrite: CFile::Open(path, len, mode, ...) opened everything read-only, so what asks for mode 0x1001 (write, create) saved
 	// nothing: SaveData\OptionInfo.lua lost the resolution at each close. With bit 0 it now creates the file, as the 2025 client does.
 	{"LooseFileWrite", 0x6caf57, "6a006880000000", "e9 >openwrite 9090"},
@@ -133,6 +137,12 @@ func buildCode(base uint32) (*code, error) {
 		6a00 6a00 ff7508 e8 !00667b50 83c40c`)
 	c.label("endable_go")
 	c.x("6aff e9 !008106a5")
+	c.align()
+
+	c.label("storageloaded") // end of the count handler, edi = storage window: the list-end handler(type 2, flag 0) refreshes and marks it
+	c.x("80bf9001000000 75 ~storageloaded_end 6a00 6a02 e8 !005ad9e0")
+	c.label("storageloaded_end")
+	c.x("8bbd80c5ffff c3") // mov edi, [ebp-0x3a80], replaced by the call
 	c.align()
 
 	c.label("openwrite") // inside CFile::Open: ebx = this (handle at +8, buffer at +0xc), esi = path, mode at [ebp+0x10]
