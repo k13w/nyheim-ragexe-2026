@@ -42,6 +42,10 @@ var edits = []edit{
 	{"LooseFileHeap", 0x6cb031, "8d8601000000 50 ff15c0e91f01 83c404", "e8 >filebuf 9090909090909090909090"},
 	{"LooseFileHeap", 0x6ca7e9, "5ec3", "9090"},
 
+	// LooseFileWrite: CFile::Open(path, len, mode, ...) opened everything read-only, so what asks for mode 0x1001 (write, create) saved
+	// nothing: SaveData\OptionInfo.lua lost the resolution at each close. With bit 0 it now creates the file, as the 2025 client does.
+	{"LooseFileWrite", 0x6caf57, "6a006880000000", "e9 >openwrite 9090"},
+
 	// StartupEsi: the crash of the first seconds that LooseFileHeap left. A failed start-up check used to show a message and quit; in this exe
 	// a jmp (0xf68829) skips the message, but after "lea esi, [esi+0x138fc]", and the code that follows still takes esi for the start
 	// of the TLS block: it writes 79 KB past its end, over the heap. Now the check never enters that branch (jnz -> jmp, same target).
@@ -129,6 +133,14 @@ func buildCode(base uint32) (*code, error) {
 		6a00 6a00 ff7508 e8 !00667b50 83c40c`)
 	c.label("endable_go")
 	c.x("6aff e9 !008106a5")
+	c.align()
+
+	c.label("openwrite") // inside CFile::Open: ebx = this (handle at +8, buffer at +0xc), esi = path, mode at [ebp+0x10]
+	c.x("f6451001 75 ~openwrite_yes 6a00 6880000000 e9 !006caf5e")
+	c.label("openwrite_yes") // CreateFileA(path, read and write, share read, 0, CREATE_ALWAYS, normal, 0)
+	c.x("6a00 6880000000 6a02 6a00 6a01 68000000c0 56 ff15 @011fe354 894308 33c9 894b0c 894b10 894b14 40 74 ~openwrite_end b801000000")
+	c.label("openwrite_end")
+	c.x("e9 !006cb0a4")
 	c.align()
 
 	c.label("menuwidth") // thiscall (text, len, font, height, bold, italic): copies the text without codes and measures that

@@ -50,7 +50,7 @@ O `ragexe2026.exe` antigo (original com a porta trocada à mão) tem o crash: us
 |---|---|---|
 | `data\msgstringtable.csv` | `go run . <entrada.csv> <saída.csv>` em `tools/msgstring` | o exe 2026 procura as mensagens pelo nome e usa 93 que a tabela de 2025 não tem; sem elas aparece "NO MSG" (o balão do item é a `MSI_EA2_STR`) |
 | `data\clientinfo.xml` | `client-fixes/data/clientinfo.xml` | o `data.grf` coreano traz um `clientinfo.xml` vazio (`<no_free_server>`) e o exe 2026 lê esse antes do nosso; solto em `data\` ele ganha |
-| `data\luafiles514\lua files\datainfo\spriterobename_f.lub` | `client-fixes/data/spriterobename_f.lua` (texto; renomeie para `.lub`) | o exe 2026 chama `ReqRobSprTopId()` e `IsSideLayer()`, que não existem no Lua de 2025 → erro "attempt to call a nil value" |
+| `data\luafiles514\lua files\datainfo\spriterobename_f.lub` | `client-fixes/data/spriterobename_f.lua` (texto; renomeie para `.lub`) | o exe 2026 chama `ReqRobSprTopId()`, `IsSideLayer()` e, com o LooseFileWrite, `SaveRobeTopLayer()`, que não existem no Lua de 2025 → erro "attempt to call a nil value" |
 | `System\monster_size_effect_new.lub` | gerado com `tools/luawrap` + `pro_mse.lua` | o `AddEffect` do exe 2026 pede 4 argumentos (número, número, booleano, decimal); o arquivo de 2025 passa 2 → "3rd argment is must boolean" e depois "ChampionMonster file Init" (fatal) |
 | `System\PrivateAirplane_true.lub` | `client-fixes/System/PrivateAirplane_true.lua` (texto; renomeie para `.lub`) | desliga o dirigível particular: o arquivo de 2024 adaptado ao `InsertEndableMap(nome, tabela)` novo mostrava aviso de erro. (A queda atribuída a ele era outra: veja "O crash")  |
 
@@ -236,6 +236,7 @@ endpoints, do `AddPak` e da paleta vêm de outra pesquisa sobre o mesmo exe (doc
 | SelectedServerPort | o connect do loader passa a usar o endpoint recebido (personagens `0x018ebf88`, mapas `0x018ebef0`: `char ip[16]; int porta`), em vez da porta fixa 43121. Aceita nome DNS |
 | GRFsFromIni | o exe chamava `AddPak` uma vez só, com `data.grf`. Agora lê `[Data]` 9..0 do `DATA.INI`; a chave 0 ganha |
 | LooseFileHeap | corrige o crash (seção abaixo) |
+| LooseFileWrite | o `CFile::Open` (`0x006caec0`) abria tudo só para leitura, então nada do que o jogo salva por ele era gravado: a resolução do `SaveData\OptionInfo.lua` sumia a cada fechamento. Com o modo 0x1001 agora cria o arquivo, como no cliente de 2025 (`0x006caf57`) |
 | StartupEsi | corrige o segundo crash da abertura (seção abaixo) |
 | IgnorePalErr | sem aviso de paleta ausente |
 | CustomLubs | troca o nome nas três funções que abrem Lua (`0x00669a10`, `0x00cd27d0`, `0x00cc9e80`) por uma tabela: os 9 arquivos de `SystemEN` do `nyheim-patcher` |
