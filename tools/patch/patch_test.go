@@ -52,7 +52,7 @@ func TestApply(t *testing.T) {
 	}
 	before := sha256.Sum256(raw)
 	for _, rsrc := range []bool{false, true} {
-		a, err := apply(raw, rsrc)
+		a, err := apply(raw, rsrc, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -81,7 +81,7 @@ func TestApply(t *testing.T) {
 				t.Fatalf("undeclared change at file offset 0x%x", i)
 			}
 		}
-		if _, err := apply(a, rsrc); err == nil {
+		if _, err := apply(a, rsrc, nil); err == nil {
 			t.Error("a patched exe was accepted again")
 		}
 	}
