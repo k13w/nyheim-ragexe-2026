@@ -20,7 +20,7 @@ esses ficam só na máquina.
 | Entrar no mapa | ✅ testado no jogo: entra em `new_1-1` com NPC, status, itens iniciais e chat |
 | Pacotes do mapa (andar, NPC, loja, skill, armazém...) | ⚠️ sem conferência sistemática; o servidor fala PACKETVER 20211103 |
 | Patches WARP | ⚠️ 27 de 47 aplicam, 20 falham (lista abaixo) |
-| 67 patches do `nyheim-patcher` | ⚠️ portados: GRFsFromIni, IgnorePalErr e os 9 caminhos de Lua em `SystemEN`. Faltam os outros |
+| 57 patches do `nyheim-patcher` | ⚠️ portados: GRFsFromIni, IgnorePalErr, os 9 caminhos de Lua em `SystemEN`, CustomFontName, AlwaysAscii e Zoom. Os outros entram conforme forem pedidos |
 | Crash intermitente | ✅ causa achada e corrigida em `tools/patch` (veja "O crash") |
 
 ## Como rodar o teste
@@ -110,7 +110,7 @@ Endereços são do `Ragexe_102126_1792401141_ship_native.exe` (BuildDate 2026101
 - Linha de comando do launcher coreano: `-t:<token> <id> <c> <texto>`
   (parser em `0x00f66ece`; token → `0x18f3845`, ID → `0x18f3a39`, `<c>` → `0x18f3a51`, texto → `0x18f3a52`;
   flag `0x18f3844 = 1`). Com ela o cliente pula a tela de login, **mas** o `0x0064` sai com lixo nos campos
-  (eles vêm da janela de login, que fica vazia). Não use o `-t:` com o servidor do Nyheim.
+  (eles vêm da janela de login, que fica vazia). Resolvido pelo patch SSOLogin.
 - Exemplo do pacote que o servidor recebeu (login pela janela):
   ```
   64 00 37 00 00 00 74 65 73 74 30 31 00 ... 74 65 73 74 30 31 00 ... 01
@@ -172,9 +172,9 @@ O exe gerado (`Ragexe_20261019_nyheim_warp.exe`) **não deve ser usado**.
 ## Patches do Nyheim (`nyheim-patcher`)
 
 O `nyheim.exe` sai do `nyheim-patcher` (`main.go` na raiz): parte de `base/2025-07-16_Ragexe_175220998_clientinfo.exe`
-e aplica **67 patches em Go** (`patches/`), cada um um patch de bytes num endereço fixo com conferência
+e aplica **57 patches em Go** (`patches/`), cada um um patch de bytes num endereço fixo com conferência
 `was`/`now`. Incluem os derivados do WARP e os próprios do Nyheim: zoom, attendance (janela do Passe de
-Temporada), attendancexp, changematerial, bank, organize, turbo, menucursor, vending, cashshop.
+Temporada), attendancexp, changematerial, bank, organize, turbo, menucursor, vending.
 
 No exe 2026 todos param no `was` (os bytes não batem) e não gravam nada. Para portar, cada patch tem de ser
 reencontrado no exe novo, por padrão de bytes ou pela lógica.
@@ -225,6 +225,10 @@ endpoints, do `AddPak` e da paleta vêm de outra pesquisa sobre o mesmo exe (doc
 
 | Patch | O que faz |
 |---|---|
+| SSOLogin | aberto pelo launcher (`-t:<senha> <usuário>`), o primeiro login sai pelo `0x0825` e pula a tela de login; digitado, continua no `0x0064`. Senha recusada volta à tela de login (o original fechava o jogo: `0x018f60e0`). Corrige o parser, que caía com menos de quatro campos (`0x00f66f52`) |
+| AirplaneOneArg | aceita o `PrivateAirplane_true.lub` de 2025, que o launcher distribui (`InsertEndableMap` com um argumento, `0x008106a0`) |
+| CustomFontName, AlwaysAscii, WesternText | letra e acentos como no nyheim: fonte Gulim com charset 0 (o original pede 0x81, coreano) e texto convertido em 1252, não 949 (`0x00693364`, `0x00eff344`, `0x00c9d9b3`) |
+| Zoom | distância da câmera 720, com ou sem `/zoom` (original: 480 e 400; `0x008013a1`, `0x00f0352d`) |
 | UseOldLogin | o login moderno (`0x00e90dbd`) desvia para o antigo (`0x00e9209a`), com a porta do `clientinfo.xml` |
 | SelectedServerPort | o connect do loader passa a usar o endpoint recebido (personagens `0x018ebf88`, mapas `0x018ebef0`: `char ip[16]; int porta`), em vez da porta fixa 43121. Aceita nome DNS |
 | GRFsFromIni | o exe chamava `AddPak` uma vez só, com `data.grf`. Agora lê `[Data]` 9..0 do `DATA.INI`; a chave 0 ganha |

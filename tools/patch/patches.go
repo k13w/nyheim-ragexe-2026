@@ -14,6 +14,15 @@ var edits = []edit{
 	// clientinfo.xml), connect included.
 	{"UseOldLogin", 0xe90dbd, "e88e5457ff", "e9 !00e9209a"},
 
+	// SSOLogin: started by the launcher ("-t:<password> <user>") the first login sends 0x0825; typed ones stay on 0x0064.
+	// The exe clears its own flag before the login, so ssomark keeps another one in the last byte of the token buffer. It also
+	// sets 018f60e0 ("the login window was used"): with 0, a refused password or a logout closes the game; with 1 the
+	// exe clears the token and shows the login window.
+	{"SSOLogin", 0xe91433, "c60544388f0100", "e8 >ssomark 9090"},
+	{"SSOLogin", 0xe920ea, "0f108788010000", "e9 >ssologin 9090"},
+	// The parser wants four fields (token, id, c, text) and copies a negative length when only two come.
+	{"SSOLogin", 0xf66f52, "8bf889851cf4ffff", "e9 >ssoargs 909090"},
+
 	// SelectedServerPort: the loader's connect(this, mode) only knew the map server's endpoint; the char server's
 	// one fell into mode 0, which forces port 43121. Now the endpoint pointer goes through.
 	{"SelectedServerPort", 0xe33430, "817c2404f0be8e0175046a02eb026a00e8fb385dffc20400",
@@ -32,6 +41,23 @@ var edits = []edit{
 	// releases the buffer when it closes the handle (it returned before).
 	{"LooseFileHeap", 0x6cb031, "8d8601000000 50 ff15c0e91f01 83c404", "e8 >filebuf 9090909090909090909090"},
 	{"LooseFileHeap", 0x6ca7e9, "5ec3", "9090"},
+
+	// AirplaneOneArg: InsertEndableMap(map) of the 2025 files, as the launcher ships them: an empty table of requirements
+	// (needLevel, needClearQuest, needHaveItem) is pushed when the script gives none.
+	{"AirplaneOneArg", 0x8106a0, "558bec6aff", "e9 >endable"},
+
+	// CustomFontName: every CreateFontA asks for Gulim, as in nyheim-patcher, and for charset 0 as the 2025 exe does
+	// (this one asks for 0x81, Korean; without Gulim installed the charset alone picks the font). AlwaysAscii: accents do not switch the charset.
+	{"CustomFontName", 0x693364, "ff1528e11f01", "e8 >gulim 90"},
+	// WesternText: drawn text of charset 0x81 is converted with code page 1252, not 949, which turned accents into "?".
+	{"WesternText", 0xc9d9b3, "b8b5030000", "b8e4040000"},
+	{"AlwaysAscii", 0xeff344, "7c0b", "9090"},
+
+	// Zoom: camera distance 720 (the exe has 480 with /zoom on, 400 off), in the two places that pick it, on and off.
+	{"Zoom", 0x8013a1, "f30f100528692701", "f30f1005 =zoom"},
+	{"Zoom", 0x8013b3, "f30f10056c532901", "f30f1005 =zoom"},
+	{"Zoom", 0xf0352d, "f30f100d28692701", "f30f100d =zoom"},
+	{"Zoom", 0xf03537, "f30f100d6c532901", "f30f100d =zoom"},
 
 	// CustomLubs: the three functions that open Lua files by name, see lubs.
 	{"CustomLubs", 0x669a10, "558bec81ec14020000", "e9 >loadfile 90909090"},
@@ -82,6 +108,41 @@ func buildCode(base uint32) (*code, error) {
 		6689430a       e9 !00406e68`)
 	c.label("endpoint_xml")
 	c.x("e9 !00406e2b") // clientinfo.xml, as before
+	c.align()
+
+	c.label("endable") // (lua_State*)
+	c.x(`55 8bec ff7508 e8 !00667ef0 59 83f801 75 ~endable_go
+		6a00 6a00 ff7508 e8 !00667b50 83c40c`)
+	c.label("endable_go")
+	c.x("6aff e9 !008106a5")
+	c.align()
+
+	c.label("gulim") // CreateFontA(14 arguments, the last is the name)
+	c.x("c7442438 @012742a0 c744242400000000 ff25 @011fe128")
+	c.align()
+
+	c.label("ssomark")
+	c.x("c605 @018f3844 00 c605 @018f3a38 01 c605 @018f60e0 01 c3")
+	c.align()
+	c.label("ssologin")
+	c.x(`803d @018f3a38 00 74 ~ssologin_old
+		c605 @018f3a38 00 e9 !00e92517`)
+	c.label("ssologin_old")
+	c.x("0f108788010000 e9 !00e920f1")
+	c.align()
+
+	// ssoargs: eax = the space after the id (0: none), esi = id. With nothing (or just a space) after the id: copy the id (23 letters), c = '0',
+	// empty text, and skip the rest of the parser.
+	c.label("ssoargs")
+	c.x(`8bf8 89851cf4ffff 85c0 74 ~ssoargs_short
+		80780100 74 ~ssoargs_short 80780200 0f85 !00f66f5a`)
+	c.label("ssoargs_short")
+	c.x(`33c9 807eff00 74 ~ssoargs_end`)
+	c.label("ssoargs_char")
+	c.x("8a040e 84c0 74 ~ssoargs_end 3c20 74 ~ssoargs_end 8881 @018f3a39 41 83f917 72 ~ssoargs_char")
+	c.label("ssoargs_end")
+	c.x(`c681 @018f3a39 00 c605 @018f3a51 30
+		8bbd64ffffff 33f6 83c414 e9 !00f66fd0`)
 	c.align()
 
 	// filebuf: eax = VirtualAlloc(0, esi+1, commit|reserve, read-write). esi = file size.
@@ -153,6 +214,8 @@ func buildCode(base uint32) (*code, error) {
 		c.b = append(c.b, make([]byte, 8)...)
 	}
 	c.b = append(c.b, make([]byte, 8)...)
+	c.label("zoom")
+	c.x("00003444")          // 720.0
 	c.label("spopup_string") // a std::string: pointer, 12 unused bytes, length, capacity
 	c.x("=spopup 000000000000000000000000")
 	c.b = append(c.b, byte(len(spopup)), 0, 0, 0, 31, 0, 0, 0)
