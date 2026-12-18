@@ -1,5 +1,6 @@
 -- Nyheim: SpriteRobeName_F for the 2026 client. The 2025 functions (ReqRobSprName, ReqRobSprName_V2, IsTopLayer)
 -- plus the ones the 2026 client calls: ReqRobSprTopId (the highest robe id) and IsSideLayer.
+-- and SaveRobeTopLayer, which reads back SaveData\SpriteRobeTopLayer.lua (the client writes it at each close).
 function ReqRobSprName(index)
 	local NameMsg = RobeNameTable[index]
 	if NameMsg == nil then
@@ -52,4 +53,12 @@ function ReqRobSprTopId()
 		end
 	end
 	return top
+end
+
+-- The n-th robe id whose layer the player changed; 0 ends the list.
+function SaveRobeTopLayer(n)
+	if Save_RobeTopLayer == nil then
+		return 0
+	end
+	return Save_RobeTopLayer[n] or 0
 end
