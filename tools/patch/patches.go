@@ -46,6 +46,12 @@ var edits = []edit{
 	// the window is only created by the count (0x00f2), which servers send after the end. The count now marks it too, if still loading.
 	{"StorageLoaded", 0x572c44, "8bbd80c5ffff", "e8 >storageloaded 90"},
 
+	// SkillBar: the skill bar (window 0x24) always shows after login, where and as large as it was. The window manager keeps whether
+	// it was open (+0x758) and opened it only then; the saved options, read later, did not reach a bar that was already there.
+	// Same as FixSkillbarReset in nyheim-patcher; the bar's messages 0x24c and 0x24d are 0x24d and 0x24e here.
+	{"SkillBar", 0xc62358, "ffb758070000", "6a01 90909090"},
+	{"SkillBar", 0x73beaa, "a2bd628f01", "e8 >skillbar"},
+
 	// LooseFileWrite: CFile::Open(path, len, mode, ...) opened everything read-only, so what asks for mode 0x1001 (write, create) saved
 	// nothing: SaveData\OptionInfo.lua lost the resolution at each close. With bit 0 it now creates the file, as the 2025 client does.
 	{"LooseFileWrite", 0x6caf57, "6a006880000000", "e9 >openwrite 9090"},
@@ -143,6 +149,18 @@ func buildCode(base uint32) (*code, error) {
 	c.x("80bf9001000000 75 ~storageloaded_end 6a00 6a02 e8 !005ad9e0")
 	c.label("storageloaded_end")
 	c.x("8bbd80c5ffff c3") // mov edi, [ebp-0x3a80], replaced by the call
+	c.align()
+
+	c.label("skillbar") // the options were read: place (x, y, width, height at 0x1624830) and "active" byte of the skill bar
+	c.x(`a2bd628f01 60 9c
+		6a24 b9e8406201 e8 !00c71f40 85c0 74 ~skillbar_end
+		8bf0
+		a130486201 89461c a134486201 894620 a138486201 894614 a13c486201 894618
+		6a01 6a24 b9e8406201 e8 !00c76880
+		8b06 8bce 6a00 6a00 6a00 6830486201 6a22 6a00 ff9094000000
+		8b06 8bce 6a00 6a00 6a00 803dbd628f0100 7407 684d020000 eb05 684e020000 6a06 6a00 ff9094000000`)
+	c.label("skillbar_end")
+	c.x("9d 61 c3")
 	c.align()
 
 	c.label("openwrite") // inside CFile::Open: ebx = this (handle at +8, buffer at +0xc), esi = path, mode at [ebp+0x10]

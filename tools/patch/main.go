@@ -1,6 +1,6 @@
 // Command patch turns the original Ragexe 2026-10-19 (ship_native) into the Nyheim test client.
 //
-//	go run . [-force] [-ignore-rsrc] <original.exe> <output.exe>
+//	go run . [-force] [-ignore-rsrc] [-icon file.ico] <original.exe> <output.exe>
 //
 // It accepts only that exact exe (SHA-256), checks the bytes before each change and adds one read/execute section,
 // .nyh, with the new code. The original is never written.
@@ -24,23 +24,30 @@ var le = binary.LittleEndian
 func main() {
 	force := flag.Bool("force", false, "replace the output file if it exists")
 	rsrc := flag.Bool("ignore-rsrc", false, "also send the client's error boxes to OutputDebugString")
+	icon := flag.String("icon", "", ".ico file to use as the program's icon")
 	flag.Parse()
 	if flag.NArg() != 2 {
-		fmt.Fprintln(os.Stderr, "usage: patch [-force] [-ignore-rsrc] <original.exe> <output.exe>")
+		fmt.Fprintln(os.Stderr, "usage: patch [-force] [-ignore-rsrc] [-icon file.ico] <original.exe> <output.exe>")
 		os.Exit(2)
 	}
-	if err := run(flag.Arg(0), flag.Arg(1), *force, *rsrc); err != nil {
+	if err := run(flag.Arg(0), flag.Arg(1), *force, *rsrc, *icon); err != nil {
 		fmt.Fprintln(os.Stderr, "patch:", err)
 		os.Exit(1)
 	}
 }
 
-func run(in, out string, force, rsrc bool) error {
+func run(in, out string, force, rsrc bool, icon string) error {
 	raw, err := os.ReadFile(in)
 	if err != nil {
 		return err
 	}
-	done, err := apply(raw, rsrc)
+	var ico []byte
+	if icon != "" {
+		if ico, err = os.ReadFile(icon); err != nil {
+			return err
+		}
+	}
+	done, err := apply(raw, rsrc, ico)
 	if err != nil {
 		return err
 	}
@@ -62,8 +69,8 @@ func run(in, out string, force, rsrc bool) error {
 	return f.Close()
 }
 
-// apply returns the patched copy of raw.
-func apply(raw []byte, rsrc bool) ([]byte, error) {
+// apply returns the patched copy of raw, with the program's icon from ico (.ico file) when it is not nil.
+func apply(raw []byte, rsrc bool, ico []byte) ([]byte, error) {
 	if s := sha256.Sum256(raw); hex.EncodeToString(s[:]) != originalSHA {
 		return nil, fmt.Errorf("not the original Ragexe 2026-10-19 ship_native (sha256 %x)", s)
 	}
@@ -106,27 +113,47 @@ func apply(raw []byte, rsrc bool) ([]byte, error) {
 		copy(o[off:], n.b)
 	}
 
-	// the new section, at the end of the file
+	// the new sections, at the end of the file
 	nt := int(le.Uint32(o[0x3c:]))
 	opt := nt + 24
-	hdr := opt + int(f.SizeOfOptionalHeader) + 40*len(f.Sections)
-	if hdr+40 > int(oh.SizeOfHeaders) || !bytes.Equal(o[hdr:hdr+40], make([]byte, 40)) {
-		return nil, fmt.Errorf("no room for a section header")
+	count := len(f.Sections)
+	add := func(name string, b []byte, flags uint32) error {
+		hdr := opt + int(f.SizeOfOptionalHeader) + 40*count
+		if hdr+40 > int(oh.SizeOfHeaders) || !bytes.Equal(o[hdr:hdr+40], make([]byte, 40)) {
+			return fmt.Errorf("no room for a section header")
+		}
+		for len(o)%int(oh.FileAlignment) != 0 {
+			o = append(o, 0)
+		}
+		size := up(uint32(len(b)), oh.FileAlignment)
+		copy(o[hdr:], name)
+		le.PutUint32(o[hdr+8:], uint32(len(b)))
+		le.PutUint32(o[hdr+12:], rva)
+		le.PutUint32(o[hdr+16:], size)
+		le.PutUint32(o[hdr+20:], uint32(len(o)))
+		le.PutUint32(o[hdr+36:], flags)
+		o = append(o, b...)
+		o = append(o, make([]byte, int(size)-len(b))...)
+		count++
+		le.PutUint16(o[nt+6:], uint16(count))
+		rva = up(rva+uint32(len(b)), oh.SectionAlignment)
+		le.PutUint32(o[opt+56:], rva) // SizeOfImage
+		return nil
 	}
-	for len(o)%int(oh.FileAlignment) != 0 {
-		o = append(o, 0)
+	if err := add(".nyh", c.b, 0x60000020); err != nil { // code, read, execute
+		return nil, err
 	}
-	size := up(uint32(len(c.b)), oh.FileAlignment)
-	copy(o[hdr:], ".nyh")
-	le.PutUint32(o[hdr+8:], uint32(len(c.b)))
-	le.PutUint32(o[hdr+12:], rva)
-	le.PutUint32(o[hdr+16:], size)
-	le.PutUint32(o[hdr+20:], uint32(len(o)))
-	le.PutUint32(o[hdr+36:], 0x60000020) // code, read, execute
-	o = append(o, c.b...)
-	o = append(o, make([]byte, int(size)-len(c.b))...)
-	le.PutUint16(o[nt+6:], uint16(len(f.Sections)+1))
-	le.PutUint32(o[opt+56:], up(rva+uint32(len(c.b)), oh.SectionAlignment)) // SizeOfImage
+	if ico != nil {
+		res, at := []byte(nil), rva
+		if res, err = withIcon(raw, f, ico, at); err != nil {
+			return nil, err
+		}
+		if err := add(".nyhres", res, 0x40000040); err != nil { // data, read
+			return nil, err
+		}
+		le.PutUint32(o[opt+96+8*pe.IMAGE_DIRECTORY_ENTRY_RESOURCE:], at)
+		le.PutUint32(o[opt+100+8*pe.IMAGE_DIRECTORY_ENTRY_RESOURCE:], uint32(len(res)))
+	}
 	le.PutUint32(o[opt+64:], checksum(o, opt+64))
 	return o, nil
 }
