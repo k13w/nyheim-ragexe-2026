@@ -46,6 +46,10 @@ var edits = []edit{
 	// (needLevel, needClearQuest, needHaveItem) is pushed when the script gives none.
 	{"AirplaneOneArg", 0x8106a0, "558bec6aff", "e9 >endable"},
 
+	// SkipAgree: login state 0 opens the Korean age rating box ("Do you agree?"); it now asks for state 3 (login) instead.
+	// mov eax, [ebp-0x624] (this); mov dword ptr [eax+0x10], 3; jmp to the end of the state function.
+	{"SkipAgree", 0xe90a5a, "6a14b9e8406201e89a14ddff6a008bf86a00", "8b85dcf9ffff c7401003000000 e9 !00e940cd"},
+
 	// CustomFontName: every CreateFontA asks for Gulim, as in nyheim-patcher, and for charset 0 as the 2025 exe does
 	// (this one asks for 0x81, Korean; without Gulim installed the charset alone picks the font). AlwaysAscii: accents do not switch the charset.
 	{"CustomFontName", 0x693364, "ff1528e11f01", "e8 >gulim 90"},

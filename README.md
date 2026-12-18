@@ -229,6 +229,7 @@ endpoints, do `AddPak` e da paleta vêm de outra pesquisa sobre o mesmo exe (doc
 | AirplaneOneArg | aceita o `PrivateAirplane_true.lub` de 2025, que o launcher distribui (`InsertEndableMap` com um argumento, `0x008106a0`) |
 | CustomFontName, AlwaysAscii, WesternText | letra e acentos como no nyheim: fonte Gulim com charset 0 (o original pede 0x81, coreano) e texto convertido em 1252, não 949 (`0x00693364`, `0x00eff344`, `0x00c9d9b3`) |
 | Zoom | distância da câmera 720, com ou sem `/zoom` (original: 480 e 400; `0x008013a1`, `0x00f0352d`) |
+| SkipAgree | tira a tela etária coreana (`Do you agree?`): o estado 0 do login passa direto para o 3 (`0x00e90a5a`) |
 | UseOldLogin | o login moderno (`0x00e90dbd`) desvia para o antigo (`0x00e9209a`), com a porta do `clientinfo.xml` |
 | SelectedServerPort | o connect do loader passa a usar o endpoint recebido (personagens `0x018ebf88`, mapas `0x018ebef0`: `char ip[16]; int porta`), em vez da porta fixa 43121. Aceita nome DNS |
 | GRFsFromIni | o exe chamava `AddPak` uma vez só, com `data.grf`. Agora lê `[Data]` 9..0 do `DATA.INI`; a chave 0 ganha |
